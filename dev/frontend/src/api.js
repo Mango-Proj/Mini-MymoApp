@@ -1,7 +1,7 @@
 const BASE_URL = 'http://localhost:8000'
 
 async function request(method, path, body = null) {
-  const opts = { method, headers: { 'Content-Type': 'application/json' } }
+  const opts = { method, headers: { 'Content-Type': 'application/json' }, credentials: 'include' }
   if (body) opts.body = JSON.stringify(body)
   const res  = await fetch(BASE_URL + path, opts)
   const json = await res.json().catch(() => ({}))
@@ -25,6 +25,7 @@ export const API = {
     }
   },
 
+  async getMe()                        { return request('GET',    '/account/me') },
   async getAccount(userId)            { return request('GET',    `/account/${userId}`) },
   async updateAccount(userId, data)   { return request('PUT',    `/account/${userId}`, data) },
   async deleteAccount(userId)         { return request('DELETE', `/account/${userId}`) },

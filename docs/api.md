@@ -16,6 +16,8 @@
 Content-Type: application/json
 ```
 
+인증이 필요한 엔드포인트는 요청 시 쿠키(`mymo_token`)가 자동 첨부되어야 한다. 프론트엔드는 모든 fetch 요청에 `credentials: 'include'`를 포함한다.
+
 ### 응답 형식
 
 모든 응답은 JSON 형식이다.
@@ -34,7 +36,17 @@ Content-Type: application/json
 |------|------|
 | `200` | 요청 성공 |
 | `400` | 잘못된 요청 (유효하지 않은 ID, 중복 데이터 등) |
+| `401` | 인증 실패 (쿠키 없음 또는 토큰 유효하지 않음) |
+| `403` | 권한 없음 (staff/admin 전용 엔드포인트) |
 | `422` | 요청 본문 유효성 검사 실패 (Pydantic) |
+
+### 인증 필요 여부
+
+🔓 공개 엔드포인트 (쿠키 불필요): `POST /account`, `POST /account/login`, `POST /account/find-email`, `POST /account/reset-password-verify`, `POST /account/reset-password-complete`
+
+🔒 인증 필요: 그 외 모든 엔드포인트
+
+🛡️ Staff/Admin 전용: `GET /account`, `GET /memo`
 
 ---
 
@@ -295,6 +307,29 @@ POST /account/reset-password-complete?user_id=1&newpassword=newpass123
 
 ---
 
+### GET /account/me
+현재 로그인한 사용자의 계정 정보를 반환한다.
+
+**응답**
+```json
+{
+  "message": "get current user successfully",
+  "account": {
+    "id": 1,
+    "name": "홍길동",
+    "email": "user@example.com",
+    "phone": "010-1234-5678",
+    "gender": "male",
+    "isstaff": false,
+    "isadmin": false,
+    "created": 1700000000,
+    "modified": 0
+  }
+}
+```
+
+---
+
 ### POST /account/login
 이메일과 비밀번호로 로그인한다.
 
@@ -324,6 +359,8 @@ POST /account/reset-password-complete?user_id=1&newpassword=newpass123
   }
 }
 ```
+
+로그인 성공 시 응답 헤더에 `Set-Cookie: mymo_token=<JWT>; HttpOnly; SameSite=Lax; Max-Age=604800`가 포함된다.
 
 **오류**
 
@@ -578,6 +615,7 @@ POST /account/reset-password-complete?user_id=1&newpassword=newpass123
 | `POST` | `/account/reset-password-complete` | 비밀번호 변경 |
 | `POST` | `/account/login` | 로그인 |
 | `POST` | `/account/logout` | 로그아웃 |
+| `GET` | `/account/me` | 현재 로그인 사용자 조회 |
 | `GET` | `/memo` | 전체 메모 목록 조회 |
 | `GET` | `/memo/{memo_id}` | 메모 단건 조회 |
 | `PUT` | `/memo/{memo_id}` | 메모 수정 |

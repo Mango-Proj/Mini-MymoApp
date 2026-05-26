@@ -12,6 +12,7 @@
 | Backend | Python 3.12 · FastAPI · Uvicorn · SQLAlchemy 2 · Pydantic v2 |
 | Frontend | React 18 · React Router v6 · Vite 5 |
 | DB | SQLite (`mymo.db`) — `.env`의 `DATABASE_URL`로 교체 가능 |
+| 인증 | JWT (HS256) · python-jose · passlib[bcrypt] |
 
 ---
 
@@ -42,6 +43,8 @@ mymo/
     │       ├── schemas/           # Pydantic 스키마
     │       │   ├── account.py     # 계정 Input / Read 스키마
     │       │   └── memo.py        # 메모 Input / Read 스키마
+    │       ├── core/
+    │       │   └── auth.py        # JWT 생성·검증, 인증 의존성
     │       ├── crud/              # DB CRUD 함수
     │       │   ├── account.py
     │       │   └── memo.py
@@ -118,7 +121,7 @@ DATABASE_URL=postgresql://user:password@localhost/mymo
 | 기능 | 설명 |
 |------|------|
 | 회원가입 | 이름 · 이메일 · 비밀번호 · 전화번호 · 성별 등록 |
-| 로그인 | 이메일 + 비밀번호 인증, 세션 localStorage 저장 |
+| 로그인 | 이메일 + 비밀번호 서버 검증, JWT 쿠키 발급 + localStorage 세션 저장 |
 | 이메일 찾기 | 이름 + 전화번호로 가입 이메일 조회 |
 | 비밀번호 재설정 | 이름 + 이메일 본인 확인 후 새 비밀번호 설정 |
 | 내 정보 수정 | 전화번호 · 성별 수정 |
@@ -185,7 +188,7 @@ DATABASE_URL=postgresql://user:password@localhost/mymo
 | `id` | INTEGER PK | 자동 증가 |
 | `name` | STRING | 이름 |
 | `email` | STRING UNIQUE | 이메일 (로그인 키) |
-| `password` | STRING | 비밀번호 (평문) |
+| `password` | STRING | 비밀번호 (bcrypt 해시) |
 | `phone` | STRING NULL | 전화번호 |
 | `gender` | STRING NULL | `male` / `female` / `other` |
 | `isstaff` | BOOLEAN | 스태프 권한 |
@@ -242,3 +245,20 @@ python seed_test_data.py
 ```
 
 > 백엔드 서버가 실행 중이어야 한다.
+
+---
+
+## 인증
+
+MYMO는 쿠키 기반 JWT 인증을 사용한다.
+
+| 항목 | 내용 |
+|------|------|
+| 토큰 방식 | JWT (HS256 서명) |
+| 전달 방식 | `HttpOnly` 쿠키 (`mymo_token`) |
+| 만료 | 7일 |
+| 비밀번호 | bcrypt 해시 저장 |
+
+로그인 성공 시 서버가 `Set-Cookie` 헤더로 JWT를 발급한다. 이후 모든 인증 필요 요청에 쿠키가 자동 첨부된다. 프론트엔드는 `credentials: 'include'`로 fetch를 호출한다.
+
+로그아웃 시 서버가 쿠키를 삭제하며, localStorage 세션(비밀번호 없는 UI 상태값)도 함께 제거된다.

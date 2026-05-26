@@ -42,6 +42,8 @@ backend/
     ├── schemas/
     │   ├── account.py         # 계정 관련 Pydantic 스키마 (Input / Read)
     │   └── memo.py            # 메모 관련 Pydantic 스키마 (Input / Read)
+    ├── core/
+    │   └── auth.py            # JWT 생성·검증, 인증 의존성 (get_current_user 등)
     ├── crud/
     │   ├── account.py         # 계정 DB CRUD 함수
     │   └── memo.py            # 메모 DB CRUD 함수
@@ -62,6 +64,8 @@ main.py (CORS 미들웨어)
 APIRouter (account / memo)
     │
     ├── Pydantic 스키마 유효성 검사
+    │
+    ├── 인증 의존성 주입 (Depends(get_current_user))  ← 쿠키에서 JWT 검증
     │
     ├── DB 세션 주입 (Depends(get_db))
     │
@@ -140,7 +144,7 @@ frontend/src/
 | `id` | INTEGER | PK, auto-increment | 계정 ID |
 | `name` | STRING | NOT NULL | 이름 |
 | `email` | STRING | UNIQUE, NOT NULL | 이메일 (로그인 키) |
-| `password` | STRING | NOT NULL | 비밀번호 (평문) |
+| `password` | STRING | NOT NULL | 비밀번호 (bcrypt 해시) |
 | `phone` | STRING | NULL | 전화번호 (`010-XXXX-XXXX`) |
 | `gender` | STRING | NULL | 성별 (`male`/`female`/`other`) |
 | `isstaff` | BOOLEAN | default=False | 스태프 권한 여부 |
@@ -163,7 +167,26 @@ frontend/src/
 
 **관계:** Account → Memo 는 1:N. 계정 삭제 시 해당 계정의 메모도 cascade 삭제된다.
 
-### 4.3 세션 (localStorage)
+### 4.3 인증 토큰 (HttpOnly 쿠키)
+
+| 항목 | 내용 |
+|------|------|
+| 쿠키 이름 | `mymo_token` |
+| 알고리즘 | HS256 |
+| 만료 | 7일 |
+| 속성 | `HttpOnly`, `SameSite=Lax` |
+| 서명 키 | `.env`의 `SECRET_KEY` |
+
+JWT 페이로드: `{ "sub": "<user_id>", "exp": <unix_timestamp> }`
+
+인증 의존성 계층:
+- `get_current_user` — 쿠키에서 토큰 추출 및 검증 (401 반환)
+- `get_staff_user` — `get_current_user` + `isstaff || isadmin` 확인 (403 반환)
+- `get_admin_user` — `get_current_user` + `isadmin` 확인 (403 반환)
+
+### 4.4 UI 세션 (localStorage)
+
+인증 토큰과 별개로, UI 상태용 비민감 데이터를 localStorage에 저장한다.
 
 키: `mymo_session`
 
@@ -187,12 +210,10 @@ frontend/src/
 Browser                    Frontend                     Backend
    │                           │                            │
    │──── 이메일/비밀번호 입력 ────►│                            │
-   │                           │──── GET /account ──────────►│
-   │                           │◄─── 전체 계정 목록 ───────────│
-   │                           │ (클라이언트에서 이메일/비밀번호 대조)
-   │                           │──── POST /account/reset-password-verify ──►│
-   │                           │◄─── { user_id } ───────────│
-   │                           │ localStorage에 세션 저장
+   │                           │──── POST /account/login ───►│
+   │                           │         { email, password } │ bcrypt 검증
+   │                           │◄─── { user_id, account }  ──│ Set-Cookie: mymo_token (HttpOnly)
+   │                           │ localStorage에 UI 세션 저장  │
    │◄─── / (홈) 리다이렉트 ──────│                            │
 ```
 

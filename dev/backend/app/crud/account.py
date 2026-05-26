@@ -1,8 +1,19 @@
 from sqlalchemy.orm import Session
+from passlib.context import CryptContext
 import time
 
 from app.models.account import Account
 from app.schemas.account import CreateAccountInput, UpdateAccountInput
+
+_pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def hash_password(password: str) -> str:
+    return _pwd.hash(password)
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return _pwd.verify(plain, hashed)
 
 
 def get_accounts(db: Session) -> list[Account]:
@@ -26,14 +37,17 @@ def get_account_by_name_email(db: Session, name: str, email: str) -> Account | N
 
 
 def login_account(db: Session, email: str, password: str) -> Account | None:
-    return db.query(Account).filter(Account.email == email, Account.password == password).first()
+    account = get_account_by_email(db, email)
+    if not account or not verify_password(password, account.password):
+        return None
+    return account
 
 
 def create_account(db: Session, data: CreateAccountInput) -> Account:
     account = Account(
         name=data.name,
         email=data.email,
-        password=data.password,
+        password=hash_password(data.password),
         phone=data.phone,
         gender=data.gender,
         isstaff=False,
@@ -63,7 +77,7 @@ def update_account_password(db: Session, user_id: int, new_password: str) -> Acc
     account = get_account(db, user_id)
     if not account:
         return None
-    account.password = new_password
+    account.password = hash_password(new_password)
     account.modified = int(time.time())
     db.commit()
     db.refresh(account)
