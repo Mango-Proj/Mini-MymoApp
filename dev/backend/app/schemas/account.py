@@ -1,18 +1,18 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 
 class CreateAccountInput(BaseModel):
     name: str
     email: str
-    password: str
+    password: str = Field(min_length=8, max_length=20)
     phone: str
     gender: str
 
 
 class LoginInput(BaseModel):
     email: str
-    password: str
+    password: str = Field(min_length=8, max_length=20)
 
 
 class FindEmailInput(BaseModel):
